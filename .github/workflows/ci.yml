@@ -42,3 +42,9 @@ jobs:
         with:
           prek-version: "0.4.x"
           extra-args: --all-files --hook-stage pre-push
+
+      - name: Check MSRV
+        run: |
+          msrv="$(cargo metadata --no-deps --format-version 1 | jq -er '.packages[0].rust_version')"
+          rustup toolchain install "$msrv" --profile minimal --no-self-update
+          cargo "+$msrv" check --all-targets --locked
