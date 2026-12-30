@@ -97,7 +97,7 @@ Mail is not running. When a permission is missing, ask the user to run
 `mailctl permissions` in a terminal: it opens the right System Settings pane,
 shows the Automation dialog, and waits for the user to act.
 
-mailctl caches Mail's account list in `~/Library/Caches/mailctl/accounts.json`
+mailctl caches Mail's account list in `${XDG_CACHE_HOME:-~/.cache}/mailctl/accounts.json`
 and refreshes it from Mail.app when the store names an unknown account. Run
 `mailctl accounts --refresh` after the user adds or renames an account.
 

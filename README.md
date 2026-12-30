@@ -151,6 +151,7 @@ cargo clippy --all-targets -- -D warnings
 ```
 
 Set `MAILCTL_MAIL_DIR` to a directory laid out like `~/Library/Mail/V10` to
-run reads against a copy of the store, and `MAILCTL_CACHE_DIR` to keep the
-account cache elsewhere. [docs/architecture.md](docs/architecture.md)
-describes the store layout and Mail.app behavior mailctl depends on.
+run reads against a copy of the store, and `MAILCTL_CACHE_DIR` to override
+the default account cache under `${XDG_CACHE_HOME:-~/.cache}/mailctl`.
+[docs/architecture.md](docs/architecture.md) describes the store layout and
+Mail.app behavior mailctl depends on.

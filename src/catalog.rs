@@ -8,10 +8,12 @@ use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{BTreeMap, HashSet};
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 /// Overrides the directory holding the account cache.
 pub const CACHE_DIR_ENV: &str = "MAILCTL_CACHE_DIR";
+const XDG_CACHE_HOME_ENV: &str = "XDG_CACHE_HOME";
 
 pub const SPECIAL_KINDS: [&str; 6] = ["inbox", "sent", "drafts", "trash", "junk", "archive"];
 const GMAIL_ALL_MAIL: &str = "[Gmail]/All Mail";
@@ -318,11 +320,26 @@ fn fetch_accounts() -> Result<Vec<Account>> {
 }
 
 fn cache_path() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os(CACHE_DIR_ENV) {
+    cache_path_from(
+        std::env::var_os(CACHE_DIR_ENV),
+        std::env::var_os(XDG_CACHE_HOME_ENV),
+        std::env::var_os("HOME"),
+    )
+}
+
+fn cache_path_from(
+    cache_dir: Option<OsString>,
+    xdg_cache_home: Option<OsString>,
+    home: Option<OsString>,
+) -> Option<PathBuf> {
+    if let Some(dir) = cache_dir.filter(|value| !value.is_empty()) {
         return Some(PathBuf::from(dir).join("accounts.json"));
     }
-    let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join("Library/Caches/mailctl/accounts.json"))
+    if let Some(xdg) = xdg_cache_home.filter(|value| !value.is_empty()) {
+        return Some(PathBuf::from(xdg).join("mailctl/accounts.json"));
+    }
+    let home = home.filter(|value| !value.is_empty())?;
+    Some(PathBuf::from(home).join(".cache/mailctl/accounts.json"))
 }
 
 fn read_cache() -> Option<AccountCache> {
@@ -469,5 +486,40 @@ mod tests {
         assert!(catalog.destination("inbox", None).is_err());
         assert_eq!(catalog.destination("inbox", Some(GMAIL)).unwrap().id, 14);
         assert_eq!(catalog.archive_for(GMAIL).unwrap().id, 13);
+    }
+
+    #[test]
+    fn resolves_cache_path_with_xdg_fallback() {
+        let os = |s: &str| Some(OsString::from(s));
+
+        // MAILCTL_CACHE_DIR takes highest precedence over XDG_CACHE_HOME and HOME.
+        assert_eq!(
+            cache_path_from(os("/custom/cache"), os("/xdg/cache"), os("/Users/alice")),
+            Some(PathBuf::from("/custom/cache/accounts.json"))
+        );
+
+        // Non-empty XDG_CACHE_HOME is used when MAILCTL_CACHE_DIR is unset or empty.
+        assert_eq!(
+            cache_path_from(None, os("/xdg/cache"), os("/Users/alice")),
+            Some(PathBuf::from("/xdg/cache/mailctl/accounts.json"))
+        );
+        assert_eq!(
+            cache_path_from(os(""), os("/xdg/cache"), os("/Users/alice")),
+            Some(PathBuf::from("/xdg/cache/mailctl/accounts.json"))
+        );
+
+        // Unset or empty XDG_CACHE_HOME falls back to ~/.cache/mailctl/accounts.json.
+        assert_eq!(
+            cache_path_from(None, None, os("/Users/alice")),
+            Some(PathBuf::from("/Users/alice/.cache/mailctl/accounts.json"))
+        );
+        assert_eq!(
+            cache_path_from(None, os(""), os("/Users/alice")),
+            Some(PathBuf::from("/Users/alice/.cache/mailctl/accounts.json"))
+        );
+
+        // Returns None when all inputs are unset or empty.
+        assert_eq!(cache_path_from(None, None, None), None);
+        assert_eq!(cache_path_from(os(""), os(""), os("")), None);
     }
 }
